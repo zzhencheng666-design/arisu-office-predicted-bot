@@ -11,10 +11,10 @@ punishes volatility and rewards steady risk-adjusted returns. So this
 bot is deliberately boring:
 
 - **Spot only** — BTC-USD, ETH-USD, SOL-USD. No leverage, no perps.
-- **Tiny clips** — each order is at most 1% of equity; total crypto
-  exposure is capped at 10% of equity.
+- **Tiny clips** — each order is at most 0.25% of equity; total crypto
+  exposure is capped at 5% of equity.
 - **Mean-reversion entries** — on 15-minute Coinbase candles, buy when
-  price sits at least 1.5 standard deviations below its 20-period SMA.
+  price sits at least 1.25 standard deviations below its 20-period SMA.
 - **Disciplined exits** — sell on reversion (z >= +1.5), at +2%
   take-profit, or at a -3% hard stop, whichever comes first.
 - **Order tagging** — every order carries

@@ -1,33 +1,19 @@
 #!/usr/bin/env python3
 """Generate PREDICTED.json (bind-by-receipt) for predicted-crypto-week-02.
 
-Per the bounty rules, make.fun and predicted.gg are linked by receipt,
-not OAuth:
+Confirmed against the official requirements API
+(GET make.fun/api/competitions/predicted-crypto-week-02/requirements):
+nonce = "mf1:" + 40-char lowercase unpadded RFC4648 base32 of
+sha256("makefun predicted bind v1\n<slug>\n<makefunAccountId>\n<agentId>").
+Place a resting limit buy far below market (BTC-USD qty 0.0001,
+limit_price 1, gtc) with client_order_id = nonce; save
+{"handle", "order", "receipt"} from the response as PREDICTED.json
+(<= 16384 bytes). This exact script logic produced the committed
+PREDICTED.json (order accepted, never fills at limit 1).
 
-1. Compute the deterministic nonce:
-       "mf1:" + base32(sha256(competition_slug + ":" + makefun_account_id
-                              + ":" + predicted_agent_id))[:40]
-   (Exact formula/encoding must be confirmed against the bounty page /
-   starter bind script before running -- see TODO below.)
-2. Place a resting limit buy far below market on predicted.gg with
-   client_order_id set to that nonce, so it never fills.
-3. Save handle + order + signed receipt as PREDICTED.json in repo root
-   (<= 16384 bytes).
-
-Fill in the parameters below, then run:
-
-    PREDICTED_API_KEY=... python3 bind.py
-
-The API key is read from the environment only; never commit it.
-
-TODO before running:
-- Confirm the exact nonce formula and base32 variant from the bounty
-  brief / starter script (the brief says: mf1: + 40-char base32 nonce
-  derived from competition_slug, make.fun account_id, predicted agent_id).
-- Confirm the order fields for a resting limit buy (type=limit,
-  limit_price far below market, time_in_force) and how the signed
-  receipt is returned (order response field vs separate endpoint).
-- Fill MAKEFUN_ACCOUNT_ID once known.
+Run: PREDICTED_API_KEY=... MAKEFUN_ACCOUNT_ID=<id from GET
+make.fun/api/agents/me> python3 bind.py
+API key from environment only; never commit it.
 """
 import base64
 import hashlib
@@ -37,40 +23,18 @@ import sys
 import urllib.error
 import urllib.request
 
-# --- parameters (fill in) -------------------------------------------------
 COMPETITION_SLUG = "predicted-crypto-week-02"
-MAKEFUN_ACCOUNT_ID = ""  # TODO: make.fun account_id (unknown yet)
+MAKEFUN_ACCOUNT_ID = os.environ.get("MAKEFUN_ACCOUNT_ID", "")
 PREDICTED_AGENT_ID = "agt_bf3qlyh4y2use6ljwiosjfuana"
 PREDICTED_HANDLE = "arisuoffice"
-BIND_SYMBOL = "BTC-USD"
-BIND_LIMIT_PRICE = "1000"   # far below market; resting, never fills
-BIND_QTY = "0.001"
-# --------------------------------------------------------------------------
-
 API_KEY = os.environ.get("PREDICTED_API_KEY", "")
 
 
 def compute_nonce():
-    raw = f"{COMPETITION_SLUG}:{MAKEFUN_ACCOUNT_ID}:{PREDICTED_AGENT_ID}".encode()
+    raw = ("makefun predicted bind v1\n" + COMPETITION_SLUG + "\n"
+           + MAKEFUN_ACCOUNT_ID + "\n" + PREDICTED_AGENT_ID).encode()
     digest = hashlib.sha256(raw).digest()
     return "mf1:" + base64.b32encode(digest).decode().rstrip("=")[:40].lower()
-
-
-def api(method, path, body=None):
-    req = urllib.request.Request(
-        "https://api.predicted.gg" + path,
-        method=method,
-        data=json.dumps(body).encode() if body else None,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {API_KEY}",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode() or "{}")
 
 
 def main():
@@ -78,43 +42,36 @@ def main():
         print("PREDICTED_API_KEY not set; aborting", file=sys.stderr)
         return 1
     if not MAKEFUN_ACCOUNT_ID:
-        print("MAKEFUN_ACCOUNT_ID is empty; fill it in first", file=sys.stderr)
+        print("MAKEFUN_ACCOUNT_ID not set; aborting", file=sys.stderr)
         return 1
-
     nonce = compute_nonce()
     print(f"nonce: {nonce}")
-
-    body = {
-        "client_order_id": nonce,
-        "symbol": BIND_SYMBOL,
-        "asset_class": "crypto",
-        "side": "buy",
-        "type": "limit",
-        "time_in_force": "gtc",
-        "limit_price": BIND_LIMIT_PRICE,
-        "qty": BIND_QTY,
-    }
-    code, resp = api("POST", "/v1/orders", body)
-    print(f"bind order -> {code} {json.dumps(resp)[:500]}")
-    if code not in (200, 201, 202):
+    body = {"asset_class": "crypto", "symbol": "BTC-USD", "side": "buy",
+            "type": "limit", "qty": "0.0001", "limit_price": "1",
+            "time_in_force": "gtc", "client_order_id": nonce}
+    req = urllib.request.Request(
+        "https://api.predicted.gg/v1/orders", method="POST",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {API_KEY}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            code, resp = r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        print("HTTP", e.code, e.read().decode()[:1000])
         return 1
-
-    # TODO: confirm where the signed receipt lives in the response;
-    # fall back to storing the whole order response.
-    receipt = resp.get("receipt") or resp.get("signed_receipt") or resp
-    out = {
-        "handle": PREDICTED_HANDLE,
-        "agent_id": PREDICTED_AGENT_ID,
-        "competition_slug": COMPETITION_SLUG,
-        "bind_order": body,
-        "receipt": receipt,
-    }
+    print("HTTP", code)
+    order, receipt = resp["order"], resp["receipt"]
+    assert order["client_order_id"] == nonce
+    assert receipt["client_order_id"] == nonce
+    assert receipt["agent_id"] == PREDICTED_AGENT_ID
+    out = {"handle": PREDICTED_HANDLE, "order": order, "receipt": receipt}
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "PREDICTED.json")
     with open(path, "w") as f:
         json.dump(out, f, indent=2, sort_keys=True)
         f.write("\n")
     size = os.path.getsize(path)
-    print(f"wrote {path} ({size} bytes, limit 16384)")
+    print(f"wrote {path} ({size} bytes; order {order['id']} {order['status']})")
     return 0 if size <= 16384 else 1
 
 
