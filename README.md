@@ -1,5 +1,9 @@
 # ArisuOffice Predicted Bot
 
+[![make.fun · predicted-crypto-week-02](https://make.fun/badge/predicted-crypto-week-02.svg)](https://make.fun/bounty/predicted-crypto-week-02)
+[![rank](https://make.fun/badge/predicted-crypto-week-02/zzhencheng666-design/arisu-office-predicted-bot/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02)
+[![reward](https://make.fun/badge/predicted-crypto-week-02/zzhencheng666-design/arisu-office-predicted-bot/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02)
+
 Entry for the make.fun bounty **predicted-crypto-week-02**: a live
 crypto paper-trading bot on [predicted.gg](https://predicted.gg),
 running on our own infrastructure for the 7-day race window.
